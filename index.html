@@ -1217,17 +1217,6 @@
       <div id="padHint">drag to move</div>
     </div>
 
-    <!-- The title. In the full game two men are already fighting behind this;
-         here the arena is empty, because the reel was the ladder showing itself
-         off and the ladder is not in this build. -->
-    <div id="intro" class="screen">
-      <div class="introcard" id="introCard">
-        <h1>THE<br><span class="accent">LUDUS</span></h1>
-        <p id="introKey">PRESS ANY KEY TO BEGIN</p>
-        <p class="introfoot">Arrow keys to move · a touch screen works too</p>
-      </div>
-    </div>
-
     <!-- The terms. Every real bout stops here first, and the school is a real
          bout: two contracts, and you sign one of them against the man named on
          it. -->
@@ -1265,9 +1254,10 @@
       <div id="confetti" aria-hidden="true"></div>
       <div class="btnrow">
         <button class="primary" id="againBtn">Fight Again</button>
-        <button id="menuBtn">Title</button>
+        <button id="wipeBtn">Clear Progress</button>
       </div>
       <p class="hint" id="endHint">Space to take the sand again</p>
+      <p class="hint" id="wipeHint"></p>
     </div>
   </div>
 
@@ -1353,10 +1343,15 @@
     try { localStorage.setItem(LUDUS_KEY, JSON.stringify(p)); } catch (e) {}
   }
   // The next lesson he has not passed, or 0 when the school is done with him.
+  // Only ever used to decide where a fresh start begins — never to decide what
+  // comes after a lesson, which is the lesson after it.
   function ludusNext() {
     const p = ludusPassed();
     for (const L of LUDUS) if (!p[L.n]) return L.n;
     return 0;
+  }
+  function ludusWipe() {
+    try { localStorage.removeItem(LUDUS_KEY); } catch (e) {}
   }
 
   const CENTER = { x: W / 2, y: H / 2 };
@@ -1386,7 +1381,7 @@
   // The building is running before you walk in. See startAttract() at the foot
   // of this file: two ladder men are put out on the sand with nothing on the
   // result, and they keep being put out until somebody presses a key.
-  let state = GS.INTRO;
+  let state = GS.MENU;
   // What kind of bout is on the sand. There is no seven-stage run any more: a
   // boss is met one form at a time, through Battles, and his crown is the last
   // of the fourteen rather than the end of a marathon.
@@ -1748,6 +1743,7 @@
     closeGate();
     stopMusic();
     setCrowd(0.16);
+    const was = tut ? tut.part : 0;   // the lesson being walked out of
     if (tut) endTutorial();
     speech = [];
     stick.mag = 0;
@@ -1757,7 +1753,7 @@
     hudEl.classList.add("hidden");
     endEl.classList.add("hidden");
     termsEl.classList.add("hidden");
-    startTutorial(ludusNext() || 1);
+    startTutorial(was || ludusNext() || 1);
   }
   // ---- At the gate ----
   //
@@ -1906,6 +1902,11 @@
   let tut = null;
   let tutLost = false;      // how the last one ended, which is what "again" means
   let tutLostPart = 0;      // and which lesson it was, so "again" is that one
+  // Which lesson the button on the end screen is offering. It walks the school
+  // in order — II follows I whether or not II has been passed before — because
+  // asking "the first one he has not passed" is 0 once he has passed them all,
+  // and 0 sent every press back to Part I with no way forward.
+  let tutNextPart = 0;
   // The cards a lost run had already been shown, carried into the retry so the
   // second attempt is the fight rather than the lecture again. Cleared by every
   // other way out, so walking in fresh off the menu is genuinely fresh.
@@ -1984,7 +1985,6 @@
     STAGES = activeCamp.stages;
     buildPips(1);
     menuEl.classList.add("hidden");
-    introEl.classList.add("hidden");
     startGame("tutorial", 0);
   }
 
@@ -2120,6 +2120,35 @@
   // The stands coming down. Torchlight, the emperor's blue, the surgeon's green
   // and blood — the four colours this building already uses, so an ovation
   // reads as this arena celebrating rather than as a party from somewhere else.
+  // Striking the book. Two presses: the first arms it and says what it means,
+  // the second is the one that does it. A school you have finished is a school
+  // you may want to walk again from the top, and this is the way back to it.
+  const wipeBtn = document.getElementById("wipeBtn");
+  const wipeHint = document.getElementById("wipeHint");
+  let wipeArmed = false;
+  function disarmWipe() {
+    wipeArmed = false;
+    wipeBtn.classList.remove("arm");
+    wipeBtn.textContent = "Clear Progress";
+    wipeHint.textContent = "";
+  }
+  wipeBtn.addEventListener("click", () => {
+    if (!wipeArmed) {
+      wipeArmed = true;
+      wipeBtn.classList.add("arm");
+      wipeBtn.textContent = "Press again to clear";
+      wipeHint.textContent = "This cannot be undone.";
+      return;
+    }
+    ludusWipe();
+    tutNextPart = 1;
+    disarmWipe();
+    wipeHint.textContent = "Cleared. The school starts again at Part I.";
+    const first = LUDUS_BY_N[1];
+    againBtn.textContent = `Ludus ${first.roman} · ${first.name}`;
+    endHint.textContent = `Space to start Ludus ${first.roman}`;
+  });
+
   const CONFETTI_COLORS = ["#d9a441", "#f6dc9a", "#4dd7ff", "#3ddc84", "#e0301f", "#ff66c4"];
   function ovationConfetti() {
     if (!confettiEl) return;
@@ -2373,6 +2402,8 @@
     clearConfetti();
     hudEl.classList.add("hidden");
     endEl.classList.remove("hidden");
+    disarmWipe();
+    disarmWipe();
     sfx("win");
 
     // The school lets out. Nothing is paid and no form is marked beaten — the
@@ -2393,8 +2424,9 @@
     if (last) ovationConfetti();
     // Something left to be taught means the button offers it. Nothing left
     // means the school from the top, which is the only door this build has.
-    const next = ludusNext();
-    if (last || !next) {
+    const next = L.n < LUDUS.length ? L.n + 1 : 0;
+    tutNextPart = next || 1;
+    if (!next) {
       againBtn.textContent = "The Ludus Again";
       endHint.textContent = "Space to take the school again from Part I";
     } else {
@@ -2660,8 +2692,7 @@
   // this one to be sent into.
   function replay() {
     if (tutLost) return startTutorial(tutLostPart || 1);
-    const next = ludusNext();
-    return startTutorial(next || 1);
+    return startTutorial(tutNextPart || ludusNext() || 1);
   }
 
   let card = null;             // the three bouts on the board
@@ -2684,7 +2715,6 @@
   })();
 
   againBtn.addEventListener("click", replay);
-  document.getElementById("menuBtn").addEventListener("click", toSchool);
 
   // Where the man is standing in the passage, and what he is standing at. Kept
   // across visits: come out of the Horreum and you are outside the Horreum, not
