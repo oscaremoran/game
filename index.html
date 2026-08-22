@@ -1662,7 +1662,11 @@
   // lesson rather than the man, and it is the same man in all four.
   function termsEyebrow_() {
     if (pendingBout && pendingBout.mode === "tutorial") {
-      const L = LUDUS_BY_N[ludusNext() || 1];
+      // The lesson in hand, which startTutorial has already put on `tut`. Asking
+      // ludusNext() here named the first UNPASSED lesson, so a man walking back
+      // through a school he has finished was offered Part II under a header
+      // still saying Part I.
+      const L = LUDUS_BY_N[(tut && tut.part) || ludusNext() || 1];
       return L ? `the ludus · part ${L.roman} · ${L.name.toLowerCase()}` : "the ludus";
     }
     return "the terms · you are booked against";
