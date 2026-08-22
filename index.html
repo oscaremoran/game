@@ -1737,18 +1737,14 @@
     if (!termsHolding()) return;
     pendingBout = null;
     termsEl.classList.add("hidden");
-    toTitle();
+    toSchool();
   }
   document.getElementById("termsBack").addEventListener("click", termsCancel);
 
-  // Out of the bout and back into the building. The building is the concourse
-  // now, so this is one line — enterHub does the stopping, the forfeiting and
-  // the clearing, because every other door into the passage needs those too.
-  // Off the sand and back to the title. There is no concourse behind this one:
-  // the school is the whole of the building now, so the door out of a lesson is
-  // the door you came in by.
-  function toTitle() {
-    state = GS.INTRO;
+  // Walking out of a lesson. There is no title screen behind this build to go
+  // back to, so the way out of a lesson is the school offering it again —
+  // whichever one it has not taught yet, waiting at its terms.
+  function toSchool() {
     closeGate();
     stopMusic();
     setCrowd(0.16);
@@ -1761,8 +1757,7 @@
     hudEl.classList.add("hidden");
     endEl.classList.add("hidden");
     termsEl.classList.add("hidden");
-    introEl.classList.remove("hidden");
-    paintTitle();
+    startTutorial(ludusNext() || 1);
   }
   // ---- At the gate ----
   //
@@ -2167,7 +2162,7 @@
   function leaveTutorial() {
     if (!tut) return;
     endTutorial();
-    toTitle();
+    toSchool();
   }
 
   // ---- Ladder bouts ----
@@ -2445,7 +2440,9 @@
     // Any key at all opens the school, and nothing else in here gets a look at
     // that press — otherwise the Space that dismissed the title would fall
     // through and sign a contract you never read.
-    if (state === GS.INTRO) { e.preventDefault(); leaveIntro(); return; }
+    // The browser will not let a sound out before a gesture, and in this build
+    // the first gesture is a man already on the sand reaching for the arrows.
+    resumeAudio();
     // The school does not eat keys — it is a panel at the side, not a card in
     // the way, and the hand on the arrows is meant to be using them. Escape
     // walks out of it, and Space puts the current card down early for somebody
@@ -2687,7 +2684,7 @@
   })();
 
   againBtn.addEventListener("click", replay);
-  document.getElementById("menuBtn").addEventListener("click", toTitle);
+  document.getElementById("menuBtn").addEventListener("click", toSchool);
 
   // Where the man is standing in the passage, and what he is standing at. Kept
   // across visits: come out of the Horreum and you are outside the Horreum, not
@@ -4928,37 +4925,6 @@
     }
   }
 
-  // ---- The intro ----
-  // What plays behind the title: two men off the ladder, put out on the sand
-  // with nothing riding on it and nobody watching who matters. One falls, the
-  // gates give the crowd a moment, and the next pair comes out. It is the same
-  // duel the Sponsio desk sells, run with no slip against it — which is the
-  // honest way to show a game: by playing it, badly attended.
-  const introEl = document.getElementById("intro");
-  // The title is a door with one thing behind it. Whatever the school has not
-  // taught yet is what a keypress opens.
-  function leaveIntro() {
-    if (state !== GS.INTRO) return;
-    resumeAudio();
-    introEl.classList.add("hidden");
-    startTutorial(ludusNext() || 1);
-  }
-
-  // What the title says about how far the school has got with you.
-  function paintTitle() {
-    const el = document.getElementById("introKey");
-    if (!el) return;
-    const next = ludusNext();
-    if (!next) { el.textContent = "PRESS ANY KEY · THE SCHOOL AGAIN"; return; }
-    const L = LUDUS_BY_N[next];
-    el.textContent = next > 1 && L ? `PRESS ANY KEY · PART ${L.roman}` : "PRESS ANY KEY TO BEGIN";
-  }
-  introEl.addEventListener("click", leaveIntro);
-  // preventDefault stops the browser turning this touch into a synthetic click
-  // that would fall straight through to the handler above and open the building
-  // twice over.
-  introEl.addEventListener("touchstart", (e) => { e.preventDefault(); leaveIntro(); }, { passive: false });
-
   activeCamp = CAMPAIGNS[campaign];
   STAGES = CAMPAIGNS[campaign].stages;
   buildPips();
@@ -4967,7 +4933,10 @@
   // The full game got that for free off the attract bout it ran behind the
   // title; there is no bout behind this one, so it is asked for outright.
   resetGame();
-  paintTitle();
+  // Straight in. There is one thing in this build and a title card over an
+  // empty arena was a door held shut in front of it — the school opens on the
+  // sand, and the terms are the first thing that has anything to say.
+  startTutorial(ludusNext() || 1);
 
   requestAnimationFrame(frame);
 })();
