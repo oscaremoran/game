@@ -579,6 +579,33 @@
     background: rgba(217,164,65,.07);
   }
   .moderow.on .modename { color: var(--gold); text-shadow: 0 0 14px rgba(217,164,65,.4); }
+
+  #hudMult {
+    margin-left: 7px; font-size: 17px; font-weight: 800; letter-spacing: 1px;
+    color: var(--danger); text-shadow: 0 0 12px rgba(224,48,31,.5);
+    transition: opacity .18s linear;
+  }
+  #hudScore { display: inline-block; transform-origin: 50% 60%; }
+
+  .hscol { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .hsarr {
+    background: none; border: 0; color: #6b5a3a; cursor: pointer;
+    font-size: 15px; line-height: 1; padding: 4px 10px;
+  }
+  .hsarr:hover { color: var(--gold); }
+
+  #hiLine { font-size: 11px; letter-spacing: 2px; margin-bottom: 1px; opacity: .8; }
+  #hudHi { color: #f6dc9a; font-variant-numeric: tabular-nums; font-weight: 700; }
+  #creditRow {
+    display: flex; align-items: center; gap: 9px; margin-top: 14px;
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+  }
+  #creditNum { color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums; }
+  #creditRow.broke #creditNum { color: var(--danger); }
+  #creditRow.nag { animation: arcblink .18s steps(2, end) 4; }
+  #coinBtn { font-size: 11px; padding: 5px 10px; }
+  #clearCreditsBtn { font-size: 11px; padding: 5px 10px; opacity: .55; }
+  #clearCreditsBtn:hover { opacity: 1; }
 </style>
 </head>
 <body>
@@ -607,7 +634,10 @@
         <div><span class="label">Munus</span><span id="hudStageNum">I/VII</span> · <span id="hudStageName">—</span></div>
         <div id="pips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
-      <div id="scoreBox"><span class="label">Score</span><span id="hudScore">0</span></div>
+      <div id="scoreBox">
+        <div id="hiLine"><span class="label">Hi</span><span id="hudHi">0</span></div>
+        <span class="label">Score</span><span id="hudScore">0</span><span id="hudMult"></span>
+      </div>
       <div style="text-align:right"><span class="label" id="hudTimerLabel">Left</span><span id="hudTimer">0.0</span></div>
     </div>
 
@@ -663,16 +693,30 @@
           <span class="modename">THE MAIN EVENT</span>
           <span class="modesub">the waves, in order · one run · played for points</span>
         </div>
+        <div class="moderow" data-mode="board">
+          <span class="modename">THE BOARD</span>
+          <span class="modesub">who has stood on it, and for how much</span>
+        </div>
       </div>
-      <p class="hint" id="modeHint">Up and down to choose · Space to begin</p>
+      <p class="hint" id="modeHint">Up and down to choose · Space to begin · 5 inserts a coin</p>
+      <div id="creditRow">
+        <span class="label">Credits</span><span id="creditNum">0</span>
+        <button id="coinBtn">Insert Coin</button>
+        <button id="clearCreditsBtn" class="quiet">Clear Credits</button>
+      </div>
     </div>
 
     <div id="hiscore" class="screen hidden">
       <h2 id="hsTitle">BEST OF THE SCHOOL</h2>
       <div id="hsEntry" class="hidden">
         <p class="sub">ENTER YOUR INITIALS</p>
-        <div id="hsLetters"><span class="on">A</span><span>A</span><span>A</span></div>
-        <p class="hint">Up and down for the letter · left and right to move</p>
+        <div id="hsLetters">
+          <div class="hscol" data-i="0"><button class="hsarr" data-d="1">▲</button><span class="on">A</span><button class="hsarr" data-d="-1">▼</button></div>
+          <div class="hscol" data-i="1"><button class="hsarr" data-d="1">▲</button><span>A</span><button class="hsarr" data-d="-1">▼</button></div>
+          <div class="hscol" data-i="2"><button class="hsarr" data-d="1">▲</button><span>A</span><button class="hsarr" data-d="-1">▼</button></div>
+        </div>
+        <div class="btnrow"><button class="primary" id="hsOk">Enter</button></div>
+        <p class="hint">Arrows, or tap the letters</p>
       </div>
       <div id="hsList"></div>
       <p class="hint" id="hsHint">Space to go on</p>
@@ -708,6 +752,8 @@
   const hudTimer = document.getElementById("hudTimer");
   const hudScore = document.getElementById("hudScore");
   const scoreBox = document.getElementById("scoreBox");
+  const hudMult = document.getElementById("hudMult");
+  const hudHi = document.getElementById("hudHi");
   // Only the main event is played for a number.
   function scored() { return mode !== "tutorial"; }
   const hudTimerLabel = document.getElementById("hudTimerLabel");
@@ -979,7 +1025,13 @@
     };
     bullets = [];
     score = 0;
+    nextExtend = EXTEND_FIRST;
     noHit = true;
+    waveNoHit = true;
+    streakT = 0;
+    scoreShown = 0;
+    scorePunch = 0;
+    scorePops.length = 0;
     zone = { x: W / 2, y: H / 2, r: 46, moveT: ZONE_MOVE, pulse: 0, touched: false,
              standT: 0, rushT: 0, wasIn: false };
     // The hot zone: small, three times the drain, and it orbits the boss — safe
@@ -1234,7 +1286,69 @@
   // you take them, and finishing clean pays more than finishing.
   let score = 0;
   let noHit = true;          // whether anything has touched him this bout
-  function addScore(n) { score += n; }
+  let waveNoHit = true;      // ...and whether anything has touched him this wave
+  let lap = 1;               // how many times round the waves this run has been
+  // A free man at a number, and again every so often after it. This is what
+  // makes the score worth chasing while you are playing rather than only when
+  // it is over: points buy survival, so the hot circle and the streak are
+  // worth the risk they cost. Capped the same way the surgeon's spares are —
+  // a row of marks that runs off the edge of the sand helps nobody.
+  const EXTEND_FIRST = 50000;
+  const EXTEND_EVERY = 150000;
+  let nextExtend = EXTEND_FIRST;
+  // The streak. Standing in the eye pays, and standing in it for a long time
+  // pays more — the multiplier climbs the whole time you hold the ground and
+  // falls off the moment you stop. Being touched takes all of it. That is the
+  // decision the mode is built on: the safest place to be is nowhere near him,
+  // and nowhere near him earns nothing.
+  const STREAK_STEP = 2.4;   // seconds of held ground per rung
+  const STREAK_MAX = 8;
+  let streakT = 0;
+  function streakMult() { return Math.min(STREAK_MAX, 1 + Math.floor(streakT / STREAK_STEP)); }
+  function streakTick(dt, earning) {
+    if (earning) streakT += dt;
+    else streakT = Math.max(0, streakT - dt * 2.2);   // it falls off twice as fast as it builds
+  }
+  // What the score is doing on screen, as opposed to what it is. Rolled up so a
+  // jump reads as a jump rather than as a number that was always that.
+  // What is on the board, shown the whole time you are playing — a cabinet
+  // states the target rather than making you remember it. Once you pass it, it
+  // is your own run being shown back to you.
+  let hiScore = 0;
+  let scoreShown = 0;
+  let scorePunch = 0;
+  const scorePops = [];      // "+2,500" floating off whatever earned it
+  function addScore(n) {
+    score += n;
+    if (score < nextExtend) return;
+    // Crossing two thresholds in one payment is possible on a late lap, and
+    // each of them is owed.
+    while (score >= nextExtend) {
+      nextExtend += EXTEND_EVERY;
+      grantExtend();
+    }
+  }
+  function grantExtend() {
+    if (!scored()) return;
+    // Over the cap it is still worth saying — the crowd does not know the row
+    // is full, and neither does a man reading it out of the corner of his eye.
+    if (player && player.hits < maxHits + BONUS_HITS) player.hits++;
+    pickupFlash = { label: "1UP — A MARK FROM THE CROWD", color: POWERUPS.medicus.color, t: 0 };
+    sfx("win");
+    crowdSurge(0.9);
+  }
+  // Points that announce themselves. Anything worth a popup goes through here.
+  function payScore(n, x, y, label) {
+    n = Math.floor(n);
+    if (n <= 0) return;
+    addScore(n);
+    scorePunch = 1;
+    scorePops.push({
+      x: x == null ? W / 2 : x, y: y == null ? H / 2 : y,
+      text: (label ? label + "  " : "") + "+" + commaNum(n), t: 0,
+    });
+    if (scorePops.length > 12) scorePops.shift();
+  }
   function commaNum(n) { return String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   // The cards a lost run had already been shown, carried into the retry so the
   // second attempt is the fight rather than the lecture again. Cleared by every
@@ -1450,6 +1564,59 @@
   // The stands coming down. Torchlight, the emperor's blue, the surgeon's green
   // and blood — the four colours this building already uses, so an ovation
   // reads as this arena celebrating rather than as a party from somewhere else.
+  // ---- The coin box ----
+  //
+  // A cabinet takes money, and what CONTINUE? counts down to is the moment it
+  // wants more. Without something being spent the countdown is theatre, so the
+  // main event costs a credit and every continue costs another. The school
+  // does not: nobody was ever charged to be trained.
+  //
+  // The slot always works — this is your own machine and there is no sense in
+  // locking you out of it — but the counter is real, it persists, and running
+  // it to nothing puts the machine back to the front panel the way an arcade
+  // one would.
+  const CREDIT_KEY = "ludus_credits";
+  const creditNumEl = document.getElementById("creditNum");
+  const creditRowEl = document.getElementById("creditRow");
+  function credits() {
+    const raw = localStorage.getItem(CREDIT_KEY);
+    if (raw == null) return 2;          // a cabinet somebody has already fed
+    const n = parseInt(raw, 10);
+    return isNaN(n) ? 0 : Math.max(0, n);
+  }
+  function setCredits(n) {
+    try { localStorage.setItem(CREDIT_KEY, String(Math.max(0, n))); } catch (e) {}
+    paintCredits();
+  }
+  function paintCredits() {
+    const n = credits();
+    creditNumEl.textContent = String(n).padStart(2, "0");
+    creditRowEl.classList.toggle("broke", n < 1);
+  }
+  function insertCoin() {
+    setCredits(credits() + 1);
+    resumeAudio();
+    sfx("phase");
+  }
+  // Asked for a credit and told no. The panel says so rather than the machine
+  // simply refusing to do anything, which is how you lose somebody.
+  function noCredit() {
+    paintCredits();
+    creditRowEl.classList.add("nag");
+    setTimeout(() => creditRowEl.classList.remove("nag"), 900);
+    sfx("tick");
+  }
+  document.getElementById("coinBtn").addEventListener("click", insertCoin);
+  // Emptying the box. One press rather than the two the other wipes take: this
+  // is the only thing on the machine you can undo by pressing 5, so guarding it
+  // like a career would be ceremony for nothing.
+  document.getElementById("clearCreditsBtn").addEventListener("click", () => {
+    setCredits(0);
+    creditRowEl.classList.add("nag");
+    setTimeout(() => creditRowEl.classList.remove("nag"), 900);
+    sfx("tick");
+  });
+
   // ---- The main event ----
   //
   // The waves live in js/undae.js and this hands them to the engine exactly as
@@ -1474,11 +1641,14 @@
     hiscoreEl.classList.add("hidden");
     state = GS.MENU;
     paintModes();
+    paintCredits();
     modesEl.classList.remove("hidden");
   }
   function takeMode() {
+    const pick = modeRows[modePick] && modeRows[modePick].dataset.mode;
+    if (pick === "board") { openBoard(); return; }
     modesEl.classList.add("hidden");
-    if (modeRows[modePick] && modeRows[modePick].dataset.mode === "main") startMain();
+    if (pick === "main") startMain();
     else startTutorial(ludusNext() || 1);
   }
   modeRows.forEach((r, i) => {
@@ -1487,15 +1657,23 @@
 
   function startMain() {
     if (!UNDAE || !UNDAE.length) return;      // no waves written, no main event
+    // Every way into a run comes through here — the panel, and "again" off the
+    // end screen — so this is the only place the coin has to be taken.
+    if (credits() < 1) { openModes(); noCredit(); return; }
+    setCredits(credits() - 1);
     stopContinue();
+    modesEl.classList.add("hidden");   // the panel never survives a bout starting
     if (tut) endTutorial();
     state = GS.MENU;
     activeLevel = null;
     activeRating = 0;
     activePeril = 1;
-    activeCamp = { name: "The Colosseum", accent: COLORS.gold, stages: UNDAE };
-    STAGES = UNDAE;
-    buildPips(UNDAE.length);
+    lap = 1;
+    const board = hsLoad();
+    hiScore = board.length ? board[0].s : 0;
+    STAGES = buildLap(1);
+    activeCamp = { name: "The Colosseum", accent: COLORS.gold, stages: STAGES };
+    buildPips(STAGES.length);
     startGame("main", 0);
   }
 
@@ -1510,7 +1688,9 @@
     contLeft = 0;
   }
   function paintContinue() {
-    endHint.textContent = `CONTINUE?  ${contLeft}  ·  PRESS SPACE`;
+    endHint.textContent = credits() > 0
+      ? `CONTINUE?  ${contLeft}  ·  PRESS SPACE  ·  ${credits()} CREDIT${credits() === 1 ? "" : "S"}`
+      : `CONTINUE?  ${contLeft}  ·  INSERT COIN  ·  PRESS 5`;
   }
   function startContinue() {
     stopContinue();
@@ -1545,7 +1725,23 @@
   const hsEntryEl = document.getElementById("hsEntry");
   const hsListEl = document.getElementById("hsList");
   const hsHintEl = document.getElementById("hsHint");
-  const hsLetterEls = [...document.querySelectorAll("#hsLetters span")];
+  const hsLetterEls = [...document.querySelectorAll("#hsLetters .hscol span")];
+  // Everything the keys can do, a thumb can do too. Without this the board is a
+  // dead end on a phone: three letters nobody can set and no way back out.
+  document.querySelectorAll("#hsLetters .hscol").forEach((col) => {
+    col.addEventListener("click", (e) => {
+      if (!hs) return;
+      hs.pos = +col.dataset.i;
+      const arr = e.target.closest(".hsarr");
+      if (arr) {
+        const d = +arr.dataset.d;
+        hs.letters[hs.pos] = (hs.letters[hs.pos] + d + LETTERS.length) % LETTERS.length;
+      }
+      hsPaintLetters();
+      sfx("tick");
+    });
+  });
+  document.getElementById("hsOk").addEventListener("click", () => { if (hs) hsCommit(); });
   const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ .";
   let hs = null;              // the entry in progress, or null
   function hsLoad() {
@@ -1588,6 +1784,7 @@
   }
   // A qualifying run stops everything and asks who it belonged to.
   function hsOpen(part) {
+    hsFrom = "end";
     hs = { letters: [0, 0, 0], pos: 0, s: Math.floor(score), p: part };
     hsEntryEl.classList.remove("hidden");
     hsHintEl.textContent = "Space to enter";
@@ -1604,16 +1801,37 @@
     rows.sort((a, b) => b.s - a.s);
     hsSave(rows);
     hs = null;
+    const top = hsLoad();
+    hiScore = top.length ? top[0].s : 0;
     hsEntryEl.classList.add("hidden");
     hsPaintList(row);
     hsHintEl.textContent = "Space to go on";
     sfx("win");
   }
+  // Where the board came from is where closing it goes back to.
+  let hsFrom = "end";
   function hsClose() {
     hiscoreEl.classList.add("hidden");
     hs = null;
+    if (hsFrom === "panel") { openModes(); return; }
     showEnd();
   }
+  // The board, looked at rather than earned. Nothing to type, one way out.
+  function openBoard() {
+    hs = null;
+    hsFrom = "panel";
+    hsEntryEl.classList.add("hidden");
+    hsPaintList(null);
+    hsHintEl.textContent = "Space to go back";
+    modesEl.classList.add("hidden");
+    hiscoreEl.classList.remove("hidden");
+    sfx("tick");
+  }
+  hiscoreEl.addEventListener("click", (e) => {
+    if (hs) return;                        // the letters own the taps while typing
+    if (e.target.closest("button")) return;
+    hsClose();
+  });
   function hsKey(e) {
     if (hs) {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -1916,6 +2134,53 @@
     shake = 8;
   }
 
+  // The same waves, wound up. Health climbs hardest because it is the one that
+  // lengthens a lap rather than sharpening it; legs and hands climb slowly and
+  // stop climbing, because past a point they stop being read and start being
+  // unfair.
+  function lapScale(wave, n) {
+    const hp = Math.pow(1.35, n - 1);
+    const sp = Math.min(1.55, Math.pow(1.10, n - 1));
+    const ra = Math.min(1.70, Math.pow(1.12, n - 1));
+    const one = (w) => Object.assign({}, w, {
+      hp: Math.round((w.hp || 100) * hp),
+      spd: +((w.spd || 1) * sp).toFixed(3),
+      rate: +((w.rate || 1) * ra).toFixed(3),
+    });
+    const out = one(wave);
+    if (wave.crowd) out.crowd = wave.crowd.map(one);
+    return out;
+  }
+  function buildLap(n) { return UNDAE.map((w) => lapScale(w, n)); }
+
+  function nextLap() {
+    lap += 1;
+    if (scored()) {
+      payScore(20000 * (lap - 1), boss.x, boss.y, "LAP");
+      if (waveNoHit) payScore(5000 * (lap - 1), boss.x, boss.y + 26, "UNTOUCHED");
+    }
+    STAGES = buildLap(lap);
+    activeCamp = { name: "The Colosseum", accent: COLORS.gold, stages: STAGES };
+    buildPips(STAGES.length);
+    bullets = [];
+    minions = [];
+    pending = [];
+    shockwaves.push({ x: boss.x, y: boss.y, t: 0, dur: 0.6 });
+    bossDeathBurst();
+    shake = 18;
+    freeze = 0.18;
+    sfx("clear");
+    crowdSurge(1.2);
+    powerups = [];
+    puTimer = 2.5;
+    player.hits = Math.max(player.hits, Math.min(maxHits, player.hits + 1));
+    waveNoHit = true;
+    state = GS.TRANSITION;
+    transTime = 0;
+    banner = `LAP ${roman(lap)} · ${STAGES[0].name.toUpperCase()}`;
+    boss._pendingStage = 0;
+  }
+
   function nextStage() {
     // Enter a short telegraphed transition before the next stage.
     bullets = [];
@@ -1935,7 +2200,20 @@
     state = GS.TRANSITION;
     transTime = 0;
     const nextIdx = stageIdx + 1;
-    banner = `MUNUS ${roman(nextIdx + 1)} · ${STAGES[nextIdx].name.toUpperCase()}`;
+    // Nothing should ask for a wave past the end — the death path routes the
+    // last one to nextLap on its own — but a wave list is content, and content
+    // gets edited. Falling off the end of it should not cost a frame.
+    if (nextIdx >= STAGES.length) return mode === "main" ? nextLap() : winGame();
+    // What the wave was worth. Clearing one pays; clearing one without being
+    // touched pays again, and that second half is the one worth playing for.
+    let extra = "";
+    if (scored()) {
+      const clear = 5000 * lap;
+      payScore(clear, boss.x, boss.y, "WAVE");
+      if (waveNoHit) { payScore(5000 * lap, boss.x, boss.y + 26, "UNTOUCHED"); extra = " · UNTOUCHED"; }
+    }
+    waveNoHit = true;
+    banner = `MUNUS ${roman(nextIdx + 1)} · ${STAGES[nextIdx].name.toUpperCase()}${extra}`;
     boss._pendingStage = nextIdx;
   }
 
@@ -2051,7 +2329,11 @@
     resumeAudio();
     // The board is a lid over everything, the way it is on a cabinet.
     if (hsShowing()) { e.preventDefault(); hsKey(e); return; }
-    // The front panel, and the two things on it.
+    // 5 is the coin slot on every arcade cabinet ever emulated, so it is the
+    // coin slot here. It works wherever you are — a machine takes money at any
+    // time, and being out of credits mid-continue is exactly when you want it.
+    if (e.key === "5" && !termsHolding()) { e.preventDefault(); insertCoin(); return; }
+    // The front panel, and the things on it.
     if (modesShowing()) {
       e.preventDefault();
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -2513,7 +2795,7 @@
 
   function collectPowerup(pu) {
     const def = POWERUPS[pu.type];
-    addScore(2500);
+    payScore(2500 * streakMult(), pu.x, pu.y);
     if (tut) tut.got[pu.type] = 1;
     // The label has to say which of the two things the surgeon just did.
     const over = pu.type === "medicus" && player.hits >= maxHits;
@@ -2570,6 +2852,8 @@
     if (fx.invuln > 0) return false;
     player.hits--;
     noHit = false;
+    waveNoHit = false;
+    streakT = 0;              // everything you had built, gone with the touch
     fx.invuln = MERCY;
     hurtFlash = 0.5;
     // A mark is gone, and in the school that is a card. Here rather than at the
@@ -3091,13 +3375,23 @@
   function updatePlaying(dt) {
     stageTime += dt;
     totalTime += dt;
-    addScore(60 * dt);       // staying on your feet is worth something
     // The school looks at the sand before the sand moves, so a card is raised by
     // the frame that earned it rather than one frame late.
     if (tut) tutTick(dt);
 
     if (boss.hitFlash > 0) boss.hitFlash -= dt;
     if (hurtFlash > 0) hurtFlash -= dt;
+    if (scorePunch > 0) scorePunch = Math.max(0, scorePunch - dt * 3.4);
+    // The readout catches up rather than teleporting: a score that snaps is a
+    // score nobody sees move.
+    scoreShown += (score - scoreShown) * Math.min(1, dt * 7);
+    if (score - scoreShown < 1) scoreShown = score;
+    for (let i = scorePops.length - 1; i >= 0; i--) {
+      const q = scorePops[i];
+      q.t += dt;
+      q.y -= dt * 26;
+      if (q.t > 1.25) scorePops.splice(i, 1);
+    }
 
     // Slow-mo only drags on the red side of the fight — you keep full speed.
     const edt = fx.slow > 0 ? dt * SLOW_FACTOR : dt;
@@ -3224,9 +3518,16 @@
     const rush = (inZone && !inHot && zone.rushT > 0)
       ? 1 + ZONE_RUSH_MULT * (zone.rushT / ZONE_RUSH) : 1;
     const mult = blocked ? 0 : (inHot ? HOT_MULT : inZone ? rush : 0);
+    streakTick(dt, !!mult);
     if (mult) {
       boss.hp -= ZONE_DRAIN * mult * dt;
-      addScore(ZONE_DRAIN * mult * dt * 140);  // paid for the ground you hold
+      // The only thing that pays. Standing on the sand breathing used to earn
+      // sixty a second, which meant the highest-scoring way to play was to
+      // stay alive and never go near him — the exact opposite of the game.
+      // Nothing is paid for surviving now: you are paid for the ground you
+      // hold, the hot circle pays triple because it is worth three times the
+      // risk, and the streak pays for holding either of them.
+      addScore(ZONE_DRAIN * mult * dt * 140 * streakMult());
       if (bossSpeaker) {
         const frac = boss.maxhp ? boss.hp / boss.maxhp : 1;
         if (frac <= 0.25 && !bossSpeaker.said.low) { bossSpeaker.said.low = 1; say(bossSpeaker, "low", true); }
@@ -3396,7 +3697,13 @@
       shake = Math.max(shake, 12);
       const next = foes.findIndex((f) => !f.dead);
       if (next < 0) {
-        if (stageIdx >= STAGES.length - 1) return winGame();
+        if (stageIdx >= STAGES.length - 1) {
+          // The main event does not finish, it laps. A board with a ceiling is
+          // a board everybody reaches, so the waves come round again with more
+          // of everything and the run ends when you do.
+          if (mode === "main") return nextLap();
+          return winGame();
+        }
         return nextStage();
       }
       mark = next;
@@ -3930,6 +4237,24 @@
   }
 
   // Active-effect chips along the bottom, plus the pickup toast.
+  // What a payment looks like. Drawn over the sand at the thing that paid, so
+  // the number in the corner and the reason for it are never in two places.
+  function drawScorePops() {
+    if (!scorePops.length) return;
+    ctx.save();
+    ctx.textAlign = "center";
+    for (const q of scorePops) {
+      const k = q.t / 1.25;
+      ctx.globalAlpha = k < 0.12 ? k / 0.12 : Math.max(0, 1 - (k - 0.12) / 0.88);
+      ctx.font = `800 ${17 + (1 - k) * 5}px ${FONT}`;
+      ctx.fillStyle = COLORS.gold;
+      ctx.shadowColor = "rgba(217,164,65,.55)";
+      ctx.shadowBlur = 12;
+      ctx.fillText(q.text, q.x, q.y);
+    }
+    ctx.restore();
+  }
+
   function drawEffects() {
     // Everything currently on the fighter, gift or affliction. The snare and the
     // mercy window used to be invisible here, which made the row look wrong at
@@ -4339,6 +4664,7 @@
 
       drawShockwaves();
       drawParticles();
+      if (scored()) drawScorePops();
 
       // Over the fight, under the HUD: what the card that stopped the frame is
       // actually pointing at.
@@ -4426,7 +4752,9 @@
     const crowded = s.crowd && s.crowd.length > 1;
     hudStageName.textContent = crowded
       ? `${s.crowd.length} men · ${s.name}`
-      : (s.arm ? `${s.name} · ${armOf(s.arm).name}` : s.name);
+      // A wave named after the arms its man carries would otherwise read
+      // "Eques · Eques". Say it once.
+      : (s.arm && armOf(s.arm).name !== s.name ? `${s.name} · ${armOf(s.arm).name}` : s.name);
     hudStageName.style.color = mode === "level" ? activeCamp.accent : "";
     const here = stageIdx;
     pips.forEach((p, i) => {
@@ -4440,7 +4768,17 @@
     // is trying to teach you the arrow keys is one thing too many to read, and
     // nothing in the Ludus is played for points.
     scoreBox.style.display = scored() ? "" : "none";
-    if (scored()) hudScore.textContent = commaNum(score);
+    if (scored()) {
+      hudScore.textContent = commaNum(scoreShown);
+      // A jump is felt rather than read: the number swells for a moment and
+      // settles back.
+      const k = 1 + scorePunch * 0.22;
+      hudScore.style.transform = `scale(${k.toFixed(3)})`;
+      hudHi.textContent = commaNum(Math.max(hiScore, score));
+      const m = streakMult();
+      hudMult.textContent = m > 1 ? "\u00d7" + m : "";
+      hudMult.style.opacity = m > 1 ? "1" : "0";
+    }
     if (!tutEyeLive()) { hudTimer.textContent = ""; return; }
     const inZone = Math.hypot(player.x - zone.x, player.y - zone.y) <= zone.r;
     const onHot = Math.hypot(player.x - hotZone.x, player.y - hotZone.y) <= hotZone.r;
