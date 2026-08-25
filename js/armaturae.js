@@ -92,13 +92,11 @@
   const DEF_ARM = { name: "Gregarius", color: "#a08f76", desc: "no formal training" };
   function armOf(key) { return ARMATURAE[key] || DEF_ARM; }
 
-  // Prices are no longer measured here. They were, once — a grid of twelve
-  // armaturae against twenty-four men over seventeen thousand real fights — but
-  // that grid priced a different product: a man you armed yourself, against an
-  // opponent, with nobody else on the sand. What the desk sells now is a duel
-  // between two ladder men, and the honest thing to do with a number nobody has
-  // counted is to stop pretending it was counted. The Sponsio desk says plainly
-  // what a price is now, and what it is worth.
+  // Nothing here is priced, and nothing here is bought. There was a grid once —
+  // twelve armaturae against twenty-four men over seventeen thousand real
+  // fights — but it was built to price a wager at a desk, and the desk went out
+  // with the building. An armatura is worth exactly what it does to the man
+  // carrying it, which is the table above and nothing else.
 
   Object.assign(C, { ARMATURAE, armOf });
 })();

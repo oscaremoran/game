@@ -1,8 +1,10 @@
-// The Ludus — the school's four lessons
+// The Ludus — the school's five lessons
 //
 // The training school is walked in order: move, then the items, then how you
-// actually deal damage, then the man himself. Each lesson names what it wants,
-// and will not let you past until you have done it.
+// actually deal damage, then the man himself, and last the thing the main event
+// is actually built on — two men on the sand and only one of them markable.
+// Each lesson names what it wants, and will not let you past until you have
+// done it.
 //
 // Loaded as a plain script before the engine, so index.html still opens by
 // double-clicking it — ES modules are blocked over file://. Everything here is
@@ -18,7 +20,15 @@
 //   moved    — distance travelled, for the card that waits until you have moved
 //   hurt     — whether a life has been lost yet
 //   bullets  — how many of his shots are in the air
+//   foes     — how many men this lesson put on the sand
+//   alive    — how many of them are still standing
+//   mark     — which one the eye has, from 0, in the order they came out
 //   player, boss, zone, hotZone, powerups — positions and sizes, read-only
+//
+// `boss` is the MARKED man and nobody else. In a lesson with two of them the
+// unmarked one is not on the snapshot at all, which is the honest shape of it:
+// the school cannot point at him because the game gives you no purchase on him
+// either. `alive` and `mark` are how a card knows the eye has turned.
 //
 // Each part carries its own goal: `test` is asked every frame once the cards are
 // done, `goal` is the line the sand shows about how far along you are, and
@@ -28,6 +38,12 @@
 // about (`focus`, ringed in gold behind the popup). `seq` cards come in order
 // and wait their turn; the others are interruptions that fire whenever their
 // moment arrives, because getting hit does not schedule itself.
+//
+// A lesson normally fights the school's Venator, and startTutorial builds him.
+// One that needs something else out there carries its own `stage` — the same
+// shape a wave has in js/undae.js, `crowd` and all — and that is put on the
+// sand instead. `downed` is what the end screen says over the last lesson,
+// because "Venator is down" is not true of a lesson that fought two of him.
 (() => {
   "use strict";
   const C = (window.COLOSSEUM = window.COLOSSEUM || {});
@@ -154,7 +170,7 @@
       sub: "beat him",
       goal: (g) => `put him down · ${Math.round(hpFrac(g) * 100)}%`,
       test: (g) => false,          // this one ends the way every real bout ends
-      close: "Training does not pay you and does not get recorded. Everything from here does.",
+      close: "You beat him. That is one man, and one man is where the main event opens too — but it does not stay one man for long, and two of them at once is a different fight. That is the last thing the school has to teach you.",
       steps: [
         {
           id: "final", seq: true,
@@ -166,9 +182,76 @@
         {
           id: "finish", seq: true,
           kicker: "ALMOST DOWN", head: "FINISH HIM",
-          body: "Stay in the circle and it is over.\n\nAfter this: 24 fighters to climb past, a library of built fights, and a desk that will take bets on other people's bouts.",
+          body: "Stay in the circle and it is over.\n\nOne lesson left after this one, and it is the one everything on the other side of the school is built on.",
           focus: (g) => ({ x: g.boss.x, y: g.boss.y, r: g.boss.r + 22 }),
           at: (g) => g.boss.hp <= g.boss.maxhp * 0.34,
+        },
+      ],
+    },
+    {
+      // The one lesson that is not fought against a single man, and the reason
+      // the school runs to five. The main event's third wave is two men on the
+      // sand with the eye marking exactly one of them — js/undae.js says
+      // outright that this is the whole idea of the mode and that leaving it
+      // until wave six would be leaving it too late. Leaving it until wave
+      // three with nothing said about it is worse: everything the school taught
+      // up to here says the man you are draining is the man shooting at you,
+      // and wave three is where that quietly stops being true.
+      //
+      // Two of the SAME man, on purpose. The crowd is the only thing being
+      // taught, so nothing else is allowed to move: new arms or a second
+      // pattern would be two things to work out at once and then nobody knows
+      // which of them was the lesson. They are thin, and the crowd rationing
+      // slows both their hands further — this is arithmetic to be understood,
+      // not pressure to be survived.
+      n: 5, roman: "V", name: "The Crowd",
+      sub: "two of them, one eye",
+      stage: {
+        name: "Venatores", key: "pursuer",
+        crowd: [
+          { key: "pursuer", hp: 55, spd: 0.80, rate: 0.65 },
+          { key: "pursuer", hp: 55, spd: 0.80, rate: 0.65 },
+        ],
+      },
+      downed: "Both of them are down",
+      goal: (g) => `put them down · ${g.alive} of ${g.foes} standing`,
+      test: (g) => false,          // passed the way IV is: by clearing the sand
+      close: "Two men, one eye, and no way to touch the one the emperor is not watching — that is the main event, and now you have fought it. Training does not pay you and does not get recorded. Everything from here does.",
+      steps: [
+        {
+          id: "two", seq: true,
+          kicker: "THE LUDUS · PART V", head: "TWO OF THEM",
+          body: "Both of them are shooting at you. Only one of them can be hurt.\n\nThe emperor watches one man at a time, so the blue circle drains that man and nobody else. He is the fight. The other one is weather.\n\nPut the marked man down and the eye moves on.",
+          focus: (g) => ({ x: g.boss.x, y: g.boss.y, r: g.boss.r + 22 }),
+          at: (g) => true,
+        },
+        {
+          id: "unanswered", seq: true,
+          kicker: "THE OTHER ONE", head: "YOU HAVE NO ANSWER TO HIM",
+          body: "Nothing you do touches the unmarked man. His shots are real and you cannot shorten his life by a second until it is his turn.\n\nSo the blue circle is not simply where the damage is. It is where the damage is while somebody you cannot fight at all is shooting at you.\n\nOut there it is up to four of them.",
+          focus: (g) => ({ x: g.zone.x, y: g.zone.y, r: g.zone.r + 12 }),
+          at: (g) => g.t >= 9,
+        },
+        {
+          id: "turn", seq: true,
+          kicker: "ONE DOWN", head: "THE EYE TURNS",
+          body: "The first man is down and the emperor has moved on. The one you have spent this whole lesson dodging is the fight now, and the circle has gone to him.\n\nThat is the queue, and the queue is what a crowd actually costs you.",
+          focus: (g) => ({ x: g.boss.x, y: g.boss.y, r: g.boss.r + 22 }),
+          at: (g) => g.alive < g.foes,
+        },
+        {
+          id: "outthere", seq: true,
+          kicker: "AFTER THIS", head: "WHAT IS OUT THERE",
+          body: "Twelve patterns of arms, and a man's arms change what his shots do more than his pattern does.\n\nSome of them bring beasts onto the sand. One fights in a closed helm and puts the lights out for you as well.\n\nThe school is free. The main event takes a credit.",
+          focus: (g) => ({ x: g.boss.x, y: g.boss.y, r: g.boss.r + 22 }),
+          at: (g) => g.alive === 1 && !!g.boss.maxhp && g.boss.hp <= g.boss.maxhp * 0.6,
+        },
+        {
+          id: "wound5",
+          kicker: "YOU GOT HIT", head: "IT DOES NOT MATTER WHOSE SHOT IT WAS",
+          body: "Two men throwing means twice as much of it in the air, and the sand does not care which of them touched you.\n\nYou are briefly invincible. Get clear, then get back to the circle.",
+          focus: (g) => ({ x: g.player.x, y: g.player.y, r: 44 }),
+          at: (g) => g.hurt,
         },
       ],
     },

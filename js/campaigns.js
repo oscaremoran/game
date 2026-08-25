@@ -1,7 +1,18 @@
-// The two campaigns, and every attack pattern in the game
+// The two campaigns — what is left of them
 //
-// Vulcan and his opposite, seven stages each. PATTERNS is flattened out of
-// them so the custom boss builder can offer every form without a second list.
+// Vulcan and his opposite were seven stages each, fought a form at a time
+// through Battles. That room went with the rest of the building and neither man
+// is reachable now. What this file is still here for is small enough to be
+// worth stating outright rather than leaving to be discovered: inferno.accent
+// is the gold the school paints its panel with, and CAMPAIGNS.inferno is what
+// STAGES holds on the very first frame, before any door has been chosen. The
+// stage lists are the shape of that placeholder — nothing reads their health or
+// their descriptions any more.
+//
+// The fourteen patterns are alive and are the whole of the engine's vocabulary:
+// every wave in js/undae.js names one, and the code for all fourteen is in the
+// engine. They are simply no longer listed here. PATTERNS existed so a custom
+// boss builder could offer every form from one array, and there is no builder.
 //
 // Loaded as a plain script before the engine, so index.html still opens by
 // double-clicking it — ES modules are blocked over file://. Everything here is
@@ -25,11 +36,7 @@
         { name: "Vortex",  key: "spiral",  hp: 50, desc: "a whirlwind that reverses its spin" },
         { name: "Ballista",key: "gatling", hp: 50, desc: "orbits, then locks on & focus-fires" },
         { name: "Testudo", key: "lattice", hp: 62, desc: "spinning ranks of darts" },
-        // `crown` is what makes this man Vulcan rather than the hades pattern.
-        // The pattern is lent out all over the building — Verus fights it on the
-        // ladder, a Library level can chain it — and none of those men are the
-        // forge-god, so none of them get his card at the gate. See raiseGate.
-        { name: "Vulcan",  key: "hades",   hp: 84, desc: "final boss: curling forge-flames + volleys", final: true, crown: "hades" },
+        { name: "Vulcan",  key: "hades",   hp: 84, desc: "final boss: curling forge-flames + volleys", final: true },
       ],
     },
     void: {
@@ -43,17 +50,10 @@
         { name: "Serpens", key: "serpent", hp: 55, desc: "a snaking stream that whips side to side" },
         { name: "Crux",    key: "cross",   hp: 55, desc: "two counter-rotating cross beams" },
         { name: "Legio",   key: "swarm",   hp: 60, desc: "light fire, but minions flood in" },
-        { name: "Nox",     key: "void",    hp: 82, desc: "final boss: the arena implodes inward", final: true, crown: "void" },
+        { name: "Nox",     key: "void",    hp: 82, desc: "final boss: the arena implodes inward", final: true },
       ],
     },
   };
 
-  // Every attack pattern the engine knows, for the custom boss builder.
-  const PATTERNS = [];
-  for (const c of Object.values(CAMPAIGNS)) {
-    for (const s of c.stages) PATTERNS.push({ key: s.key, name: s.name, desc: s.desc });
-  }
-  const PATTERN_BY_KEY = Object.fromEntries(PATTERNS.map((p) => [p.key, p]));
-
-  Object.assign(C, { CAMPAIGNS, PATTERNS, PATTERN_BY_KEY });
+  Object.assign(C, { CAMPAIGNS });
 })();

@@ -687,7 +687,7 @@
       <div id="modeList">
         <div class="moderow on" data-mode="ludus">
           <span class="modename">THE LUDUS</span>
-          <span class="modesub">the school · four lessons · nothing is scored</span>
+          <span class="modesub">the school · five lessons · nothing is scored</span>
         </div>
         <div class="moderow" data-mode="main">
           <span class="modename">THE MAIN EVENT</span>
@@ -776,7 +776,7 @@
     POWERUPS, SWIFT_MULT, PU_KEYS, PU_SPAWN, PU_LIFE, SLOW_FACTOR,
     LUDUS, LUDUS_BY_N,
     UNDAE, TUT_SURVIVE, TUT_DRAIN,
-    CAMPAIGNS, PATTERNS, PATTERN_BY_KEY,
+    CAMPAIGNS,
     ARMATURAE, armOf,
     LINES, ARM_LINES, SPEECH_DUR, SPEECH_GAP,
   } = window.COLOSSEUM;
@@ -1249,7 +1249,7 @@
   // the first one had been taught, and a wipe left him still knowing it.
 
 
-  // The four lessons live in js/ludus.js — names, goals, pass conditions and
+  // The five lessons live in js/ludus.js — names, goals, pass conditions and
   // every word on every card. They ask questions about a fight in progress but
   // never reach in for the answers: this is the snapshot they are handed, and
   // the only thing they are allowed to see. Built fresh per call, because a
@@ -1261,6 +1261,13 @@
       moved: tut ? tut.moved : 0,
       hurt: !!(tut && tut.hurt),
       bullets: bullets.length,
+      // What is on the sand, for the lesson that is about there being more than
+      // one man on it. Counts and an index only: a lesson is never handed the
+      // unmarked men themselves, because the game does not hand you anything to
+      // do about them either.
+      foes: foes.length,
+      alive: foes.reduce((n, f) => n + (f.dead ? 0 : 1), 0),
+      mark: mark,
       player, boss, zone, hotZone, powerups,
     };
   }
@@ -1409,22 +1416,30 @@
     activeLevel = null;
     activeRating = 0;          // the Ludus pays nothing anyway; say so out loud
     activePeril = 1;
+    // Almost every lesson is taught on the school's Venator, who is built
+    // right here. One that needs something else out on the sand carries it —
+    // see `stage` in js/ludus.js — and Part V does, because two men and one eye
+    // cannot be taught on one man. Copied rather than handed over: STAGES is
+    // the engine's, and content should not find out what the engine did to it.
+    //
+    // Slower legs and a slower hand than anything waiting in the main event.
+    // Everything else about him is exactly the fight you will be having in five
+    // minutes' time, which is the point of teaching on him at all.
+    //
+    // Enough health that the school has room to talk, and no more. The cards
+    // are raised by things that take a few seconds to happen — the hot circle
+    // lights at two, the first gift falls at three — so he has to outlive that.
+    // He does not have to outlive it twice: at 130 he was a slog, which teaches
+    // patience rather than the eye. Seventy is about fifteen seconds of an
+    // ordinary fight, and a man who puts him down faster than that by riding the
+    // hot circle has already learned the thing the last cards say.
+    const VENATOR = { name: "Venator", key: "pursuer", hp: 70, spd: 0.8, rate: 0.65,
+                      minions: false, depth: 0 };
+    const taught = Object.assign({}, L.stage || VENATOR);
     activeCamp = {
-      name: "Venator",
+      name: taught.name,
       accent: CAMPAIGNS.inferno.accent,
-      // Slower legs and a slower hand than the Venator waiting in Battles.
-      // Everything else about him is exactly the fight you will be having in
-      // five minutes' time, which is the point of teaching on him at all.
-      //
-      // Enough health that the school has room to talk, and no more. The cards
-      // are raised by things that take a few seconds to happen — the hot circle
-      // lights at two, the first gift falls at three — so he has to outlive
-      // that. He does not have to outlive it twice: at 130 he was a slog, which
-      // teaches patience rather than the eye. Seventy is about fifteen seconds
-      // of an ordinary fight, and a man who puts him down faster than that by
-      // riding the hot circle has already learned the thing the last cards say.
-      stages: [{ name: "Venator", key: "pursuer", hp: 70, spd: 0.8, rate: 0.65,
-                 minions: false, depth: 0 }],
+      stages: [taught],
     };
     STAGES = activeCamp.stages;
     buildPips(1);
@@ -1956,7 +1971,7 @@
 
   // Walking out of the school. Nothing is credited: a lesson is passed by
   // passing it, and there is no longer a control anywhere that hands you the
-  // four of them for nothing. This is the door out of the room, not a way past
+  // five of them for nothing. This is the door out of the room, not a way past
   // it — the lesson you left is still the one waiting when you come back.
   function leaveTutorial() {
     if (!tut) return;
@@ -2259,8 +2274,10 @@
     endTutorial();
     endTitle.textContent = last ? "Ludus Cleared" : `Ludus ${L.roman} · Passed`;
     endTitle.style.color = COLORS.safe;
+    // The last lesson is not fought against Venator any more, so it does not
+    // get to claim he is the one lying on the sand.
     endStat.textContent = last
-      ? `Venator is down in ${totalTime.toFixed(1)}s.`
+      ? `${L.downed || "Venator is down"} in ${totalTime.toFixed(1)}s.`
       : `${L.name} — passed in ${totalTime.toFixed(1)}s.`;
     endBest.textContent = L.close;
     if (last) ovationConfetti();
@@ -2310,7 +2327,9 @@
     endTutorial();
     tutShownAgain = seen;       // set after, because leaving the school clears it
     endTitle.textContent = "Put Down In The Ludus";
-    endStat.textContent = `Venator beat you after ${totalTime.toFixed(1)}s — Ludus ${L.roman}, ${L.name.toLowerCase()}.`;
+    // Part V is two of him, so the sentence asks the lesson who was out there.
+    const beat = (activeCamp && activeCamp.name) || "Venator";
+    endStat.textContent = `${beat} beat you after ${totalTime.toFixed(1)}s — Ludus ${L.roman}, ${L.name.toLowerCase()}.`;
     endBest.textContent = "Nothing lost — this is training, so nothing is recorded and nothing is owed. But you still have to pass the lesson, so it starts again.";
     againBtn.textContent = `Ludus ${L.roman} Again`;
 
